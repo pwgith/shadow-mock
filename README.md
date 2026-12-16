@@ -18,6 +18,10 @@ Shadow Mock also replaces WireMock scenarios with **call-count responses**: a st
 differently on its 1st, 2nd or 3rd call, and each shadow mock counts from zero. Matching never
 depends on state, so sessions never affect each other.
 
+Prefer not to run it yourself? [Kaizentis](https://kaizentis.xyz/) offers
+[Shadow Mock as a hosted service](https://kaizentis.xyz/products/shadow-mock/), with shared
+defaults for your organisation and private overrides for each test.
+
 ## What it supports
 
 * WireMock 3.x mappings: URL, method, header, query, cookie, body, JSON, XML, XPath, JSON schema
