@@ -25,9 +25,21 @@ type DB struct {
 	pool *pgxpool.Pool
 }
 
+// defaultMaxConns is how many connections the engine keeps unless the DSN says otherwise.
+const defaultMaxConns = 5
+
 // Open connects and checks the connection. It does not migrate; call Migrate for that.
 func Open(ctx context.Context, dsn string) (*DB, error) {
-	pool, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: %w", err)
+	}
+	// The database is shared with other apps, so the engine keeps few connections of its own. A DSN that sets
+	// pool_max_conns says otherwise.
+	if !strings.Contains(dsn, "pool_max_conns") {
+		cfg.MaxConns = defaultMaxConns
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: %w", err)
 	}
@@ -113,8 +125,10 @@ func (d *DB) Migrate(ctx context.Context) error {
 	defer func() {
 		_, _ = conn.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", advisoryLock) //nolint:errcheck // the lock is released when the connection closes
 	}()
-	if _, err = conn.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS engine;
-		CREATE TABLE IF NOT EXISTS engine.schema_migrations (version integer PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+	if err = createSchema(ctx, conn); err != nil {
+		return fmt.Errorf("postgres migrate: %w", err)
+	}
+	if _, err = conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS engine.schema_migrations (version integer PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return fmt.Errorf("postgres migrate: %w", err)
 	}
 	for _, m := range ms {
@@ -130,6 +144,21 @@ func (d *DB) Migrate(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// createSchema creates the engine's schema only when it is missing. CREATE SCHEMA IF NOT EXISTS would not
+// do: Postgres refuses it to a role that may not create schemas, even when the schema is already there, and
+// a shared database gives the engine a login that owns its schema and may create no other.
+func createSchema(ctx context.Context, conn *pgxpool.Conn) error {
+	var exists bool
+	if err := conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'engine')").Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	_, err := conn.Exec(ctx, "CREATE SCHEMA engine")
+	return err
 }
 
 func applyMigration(ctx context.Context, conn *pgxpool.Conn, m migration) error {

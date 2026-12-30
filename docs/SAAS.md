@@ -486,6 +486,9 @@ Hot caps apply per session and per org, and are set by plan (§12.3): Free 200, 
 | Engine: snapshots, journal batches, session writes | Session pooler; `pgxpool`, max ~10 per instance | Long-lived processes |
 | Management app on Vercel | **Transaction pooler** | Many short-lived serverless connections |
 
+* **A shared database:** the engine may connect with a login that owns the `engine` schema and may create no
+  other. Create the schema for it first (`CREATE SCHEMA engine AUTHORIZATION engine_web`); the engine creates the
+  schema only when it is missing. It keeps 5 connections unless the DSN sets `pool_max_conns`.
 * **Row-level security:** Clerk is configured as a third-party auth provider in Supabase. The management app queries as the signed-in user, and RLS restricts every Shadow Mock table to rows matching the Clerk JWT's `org_id`. The engine uses a service role and filters by org in code.
 * **Not used:** Supabase Auth (Clerk) and Supabase Realtime (`LISTEN` → Redis is simpler).
 * **Backups:** Pro's daily backups at launch; add point-in-time recovery once paying customers depend on it.
