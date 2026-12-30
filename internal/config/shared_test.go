@@ -168,3 +168,41 @@ func TestPostgresIsOnlyForManagedMode(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestManagedModeTakesSupabaseStorage(t *testing.T) {
+	t.Parallel()
+	yaml := strings.Replace(managedYAML(t, ""), "driver: s3", `driver: supabase
+    supabase: { url: "https://ref.supabase.co", bucket: mocks, publishableKeyEnv: SB_KEY, emailEnv: SB_EMAIL, passwordEnv: SB_PW }`, 1)
+	env := map[string]string{"SB_KEY": "sb_publishable_x", "SB_EMAIL": "e@example.com", "SB_PW": "pw"}
+	for k, v := range sharedEnv {
+		env[k] = v
+	}
+	cfg, err := load(t, yaml, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cfg.Storage.Blobs.Supabase
+	if got.PublishableKey != "sb_publishable_x" || got.Email != "e@example.com" || got.Password != "pw" {
+		t.Errorf("secrets were not read from the environment: %+v", got)
+	}
+	for _, missing := range []string{"SB_KEY", "SB_EMAIL", "SB_PW"} {
+		without := map[string]string{}
+		for k, v := range env {
+			if k != missing {
+				without[k] = v
+			}
+		}
+		if _, err = load(t, yaml, without); err == nil || !strings.Contains(err.Error(), missing) {
+			t.Errorf("error = %v, want it to name %s", err, missing)
+		}
+	}
+	for want, broken := range map[string]string{
+		"bucket is needed":  strings.Replace(yaml, "bucket: mocks, publishableKeyEnv", "publishableKeyEnv", 1),
+		"needs publishable": strings.Replace(yaml, ", passwordEnv: SB_PW }", " }", 1),
+		"http or https URL": strings.Replace(yaml, "https://ref.supabase.co", "ref.supabase.co", 1),
+	} {
+		if _, err = load(t, broken, env); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want %q", err, want)
+		}
+	}
+}

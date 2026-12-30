@@ -277,7 +277,7 @@ type ChangeEvent struct {
 }
 
 // Provider bundles the backends, chosen per concern in config (`storage.*`):
-// fs | memory | postgres | redis, plus blobs: fs | memory | s3. A composite provider mixes them.
+// fs | memory | postgres | redis, plus blobs: fs | memory | s3 | supabase. A composite provider mixes them.
 type Provider interface {
     Mappings() MappingRepository
     Files() FileRepository

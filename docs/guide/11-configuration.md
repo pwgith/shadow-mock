@@ -143,11 +143,15 @@ storage:
       maxBytes: 536870912     # memory budget for the whole journal (512 MiB); the oldest entries go first
       maxBodyBytes: 0         # cut request and response bodies to this size; 0 keeps them whole
   blobs:
-    driver: fs                # fs | memory | s3 (managed mode)
+    driver: fs                # fs | memory | s3 | supabase (the last two in managed mode)
     dir: ./blobs
     # s3 (R2, AWS S3, MinIO and other S3-compatible stores). The credentials come from environment variables.
     # s3: { endpoint: "https://<account>.r2.cloudflarestorage.com", region: auto, bucket: shadowmock,
     #       accessKeyEnv: S3_ACCESS_KEY, secretKeyEnv: S3_SECRET_KEY, pathStyle: false, timeout: 10s }
+    # supabase (Supabase Storage through its own API, as a user whose storage policy allows one bucket, which an
+    # S3 access key cannot be limited to). The user needs select, insert, update and delete on the bucket.
+    # supabase: { url: "https://<ref>.supabase.co", bucket: shadowmock, publishableKeyEnv: SUPABASE_PUBLISHABLE_KEY,
+    #             emailEnv: STORAGE_EMAIL, passwordEnv: STORAGE_PASSWORD, timeout: 10s }
   # Managed mode only (mode: managed). Each is read from the environment, never from this file.
   # postgres: { dsnEnv: DATABASE_URL, migrate: true, pollInterval: 30s }   # with global.driver: postgres
   # redis: { addr: "host:6380", passwordEnv: REDIS_PASSWORD, tls: true, prefix: "sm:" }   # with counters.driver: redis
