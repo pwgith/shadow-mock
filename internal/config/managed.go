@@ -103,8 +103,8 @@ func (c *Config) requireSharedStores() error {
 	if c.Storage.Global.Driver != driverPostgres {
 		missing = append(missing, "storage.global.driver: postgres")
 	}
-	if c.Storage.Blobs.Driver != "s3" {
-		missing = append(missing, "storage.blobs.driver: s3")
+	if d := c.Storage.Blobs.Driver; d != "s3" && d != driverSupabase {
+		missing = append(missing, "storage.blobs.driver: s3 or supabase")
 	}
 	if len(missing) == 0 {
 		return nil

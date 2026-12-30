@@ -54,8 +54,29 @@ type S3 struct {
 	SessionToken string `yaml:"-"`
 }
 
+// Supabase is how to reach a bucket through Supabase's storage API, as a user of the project whose storage
+// policy allows that bucket and no other.
+type Supabase struct {
+	// URL is the project's address, such as https://<ref>.supabase.co.
+	URL    string `yaml:"url"`
+	Bucket string `yaml:"bucket"`
+	// PublishableKeyEnv, EmailEnv and PasswordEnv name the environment variables that hold the project's public
+	// key and the storage user's sign-in.
+	PublishableKeyEnv string   `yaml:"publishableKeyEnv"`
+	EmailEnv          string   `yaml:"emailEnv"`
+	PasswordEnv       string   `yaml:"passwordEnv"`
+	Timeout           Duration `yaml:"timeout"`
+
+	PublishableKey string `yaml:"-"`
+	Email          string `yaml:"-"`
+	Password       string `yaml:"-"`
+}
+
 // driverPostgres is the name of the database driver of managed mode.
 const driverPostgres = "postgres"
+
+// driverSupabase is the blob driver that reaches Supabase's storage API as a user.
+const driverSupabase = "supabase"
 
 // defaultPollInterval is how often the org directory is re-read when the setting is zero.
 const defaultPollInterval = 30 * time.Second
@@ -83,22 +104,41 @@ func resolveSharedSecrets(c *Config, lookup func(string) (string, bool)) error {
 			return err
 		}
 	}
-	if c.Storage.Blobs.Driver == "s3" {
-		s3 := &c.Storage.Blobs.S3
-		if s3.AccessKey, err = read("storage.blobs.s3.accessKeyEnv", s3.AccessKeyEnv, true); err != nil {
-			return err
-		}
-		if s3.SecretKey, err = read("storage.blobs.s3.secretKeyEnv", s3.SecretKeyEnv, true); err != nil {
-			return err
-		}
-		if s3.SessionToken, err = read("storage.blobs.s3.sessionTokenEnv", s3.SessionTokenEnv, false); err != nil {
-			return err
-		}
+	switch c.Storage.Blobs.Driver {
+	case "s3":
+		return c.Storage.Blobs.S3.resolve(read)
+	case driverSupabase:
+		return c.Storage.Blobs.Supabase.resolve(read)
 	}
 	return nil
 }
 
-// validateShared checks the settings of the postgres, redis and s3 drivers that are in use.
+// secretReader reads the environment variable a setting names.
+type secretReader func(where, name string, required bool) (string, error)
+
+func (s *S3) resolve(read secretReader) (err error) {
+	if s.AccessKey, err = read("storage.blobs.s3.accessKeyEnv", s.AccessKeyEnv, true); err != nil {
+		return err
+	}
+	if s.SecretKey, err = read("storage.blobs.s3.secretKeyEnv", s.SecretKeyEnv, true); err != nil {
+		return err
+	}
+	s.SessionToken, err = read("storage.blobs.s3.sessionTokenEnv", s.SessionTokenEnv, false)
+	return err
+}
+
+func (s *Supabase) resolve(read secretReader) (err error) {
+	if s.PublishableKey, err = read("storage.blobs.supabase.publishableKeyEnv", s.PublishableKeyEnv, true); err != nil {
+		return err
+	}
+	if s.Email, err = read("storage.blobs.supabase.emailEnv", s.EmailEnv, true); err != nil {
+		return err
+	}
+	s.Password, err = read("storage.blobs.supabase.passwordEnv", s.PasswordEnv, true)
+	return err
+}
+
+// validateShared checks the settings of the postgres, redis, s3 and supabase drivers that are in use.
 func (c *Config) validateShared() error {
 	var errs []error
 	if c.Storage.Global.Driver == driverPostgres && c.Storage.Postgres.DSNEnv == "" {
@@ -109,6 +149,9 @@ func (c *Config) validateShared() error {
 	}
 	if c.Storage.Blobs.Driver == "s3" {
 		errs = append(errs, c.Storage.Blobs.S3.validate())
+	}
+	if c.Storage.Blobs.Driver == driverSupabase {
+		errs = append(errs, c.Storage.Blobs.Supabase.validate())
 	}
 	if c.Storage.Postgres.PollInterval < 0 {
 		errs = append(errs, errors.New("storage.postgres.pollInterval must not be negative"))
@@ -133,6 +176,22 @@ func (s S3) validate() error {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return fmt.Errorf("storage.blobs.s3.endpoint %q must be an http or https URL", s.Endpoint)
 		}
+	}
+	return nil
+}
+
+func (s Supabase) validate() error {
+	switch {
+	case s.Bucket == "":
+		return errors.New("storage.blobs.supabase.bucket is needed")
+	case s.PublishableKeyEnv == "" || s.EmailEnv == "" || s.PasswordEnv == "":
+		return errors.New("storage.blobs.supabase needs publishableKeyEnv, emailEnv and passwordEnv, the names of the environment variables that hold the key and the sign-in")
+	case time.Duration(s.Timeout) < 0:
+		return errors.New("storage.blobs.supabase.timeout must not be negative")
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return fmt.Errorf("storage.blobs.supabase.url %q must be an http or https URL", s.URL)
 	}
 	return nil
 }

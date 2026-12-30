@@ -1,6 +1,6 @@
 // Package blob holds bulky bytes behind one small interface: file bodies, journal bodies, recordings and
-// exports (DESIGN.md §5, NFR-3.1). A driver is a directory (standalone), memory (tests) or S3-compatible object
-// storage (the hosted service; R2, AWS S3, MinIO and the like all speak the same protocol). Another mechanism is a
+// exports (DESIGN.md §5, NFR-3.1). A driver is a directory (standalone), memory (tests), S3-compatible object
+// storage (R2, AWS S3, MinIO and the like all speak the same protocol) or Supabase's own storage API. Another mechanism is a
 // new package that satisfies Store and passes the suite in blobtest, plus one case in the opener.
 //
 // The interface asks for only what every object store can do. Keys are opaque to the store, and the engine writes

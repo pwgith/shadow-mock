@@ -10,6 +10,7 @@ import (
 	"github.com/pwgith/shadow-mock/internal/auth"
 	"github.com/pwgith/shadow-mock/internal/blob"
 	"github.com/pwgith/shadow-mock/internal/blob/s3"
+	"github.com/pwgith/shadow-mock/internal/blob/supabase"
 	"github.com/pwgith/shadow-mock/internal/blobfiles"
 	"github.com/pwgith/shadow-mock/internal/clock"
 	"github.com/pwgith/shadow-mock/internal/config"
@@ -88,6 +89,11 @@ func openBlobs(cfg config.Config, clk clock.Clock) (blob.Store, error) {
 			Endpoint: b.S3.Endpoint, Region: b.S3.Region, Bucket: b.S3.Bucket,
 			AccessKey: b.S3.AccessKey, SecretKey: b.S3.SecretKey, SessionToken: b.S3.SessionToken,
 			PathStyle: b.S3.PathStyle, Timeout: time.Duration(b.S3.Timeout),
+		}, clk)
+	case "supabase":
+		return supabase.New(supabase.Config{
+			URL: b.Supabase.URL, PublishableKey: b.Supabase.PublishableKey, Bucket: b.Supabase.Bucket,
+			Email: b.Supabase.Email, Password: b.Supabase.Password, Timeout: time.Duration(b.Supabase.Timeout),
 		}, clk)
 	default:
 		dir := b.Dir

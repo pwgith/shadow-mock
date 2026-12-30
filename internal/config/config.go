@@ -87,9 +87,10 @@ type Journal struct {
 
 // Blobs configures the blob store.
 type Blobs struct {
-	Driver string `yaml:"driver"` // fs | memory | s3
-	Dir    string `yaml:"dir"`
-	S3     S3     `yaml:"s3"`
+	Driver   string   `yaml:"driver"` // fs | memory | s3 | supabase
+	Dir      string   `yaml:"dir"`
+	S3       S3       `yaml:"s3"`
+	Supabase Supabase `yaml:"supabase"`
 }
 
 // Storage selects backends per concern.
@@ -528,7 +529,7 @@ func (c *Config) Validate() error {
 		oneOf("storage.journal.hot.driver", c.Storage.Journal.Hot.Driver, "memory"),
 		oneOf("storage.journal.warm.driver", c.Storage.Journal.Warm.Driver, "none"),
 		oneOf("storage.counters.driver", c.Storage.Counters.Driver, "memory", "redis"),
-		oneOf("storage.blobs.driver", c.Storage.Blobs.Driver, "fs", "memory", "s3"),
+		oneOf("storage.blobs.driver", c.Storage.Blobs.Driver, "fs", "memory", "s3", "supabase"),
 		oneOf("auth.driver", c.Auth.Driver, "noop", "token", "basic"),
 		oneOf("tenancy.directory", c.Tenancy.Directory, "static"),
 		oneOf("respond.gzip", c.Respond.Gzip, "auto", "off"),
