@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pwgith/shadow-mock/internal/allowance"
 	"github.com/pwgith/shadow-mock/internal/apierr"
 	"github.com/pwgith/shadow-mock/internal/clock"
 	"github.com/pwgith/shadow-mock/internal/counter"
@@ -92,6 +93,10 @@ type Service struct {
 	Stats        *stats.Tracker
 	// Usage counts what each org uses (managed mode); nil counts nothing.
 	Usage *usage.Meter
+	// Allowance counts against the suite's shared allowances and says when one is used up; nil does neither.
+	Allowance *allowance.Meter
+	// UsagePage is what a refusal at a shared limit names.
+	UsagePage allowance.Page
 	// Orgs finds an org's plan limits and settings (managed mode); nil means the server's own settings apply to all.
 	Orgs OrgSource
 	// Metrics receives one call per served request; nil disables it.

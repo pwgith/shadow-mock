@@ -52,6 +52,9 @@ func (s *Service) CreateSession(ctx context.Context, t tenant.ID, kind session.K
 	if err := s.checkSessionRoom(t); err != nil {
 		return session.Session{}, err
 	}
+	if err := s.checkSessionAllowance(ctx, t); err != nil {
+		return session.Session{}, err
+	}
 	mappings, err := s.seedMappings(req)
 	if err != nil {
 		return session.Session{}, err

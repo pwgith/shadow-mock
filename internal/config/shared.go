@@ -17,6 +17,9 @@ type Postgres struct {
 	Migrate bool `yaml:"migrate"`
 	// PollInterval is how often the engine re-reads the org directory, to catch a change notice it missed.
 	PollInterval Duration `yaml:"pollInterval"`
+	// SharedUsage counts mock traffic and shadow mocks against the platform's suite-wide allowances, and refuses at
+	// its limits. It needs the platform's database. Empty counts nothing there.
+	SharedUsage SharedUsage `yaml:"sharedUsage"`
 	// DSN is the value of DSNEnv, read by ResolveSecrets.
 	DSN string `yaml:"-"`
 }
@@ -70,6 +73,14 @@ type Supabase struct {
 	PublishableKey string `yaml:"-"`
 	Email          string `yaml:"-"`
 	Password       string `yaml:"-"`
+}
+
+// SharedUsage names this engine in the suite's shared count.
+type SharedUsage struct {
+	// App is the engine's key in the platform's catalogue, such as shadowmock. Empty turns the count off.
+	App string `yaml:"app"`
+	// URL is the page a refusal points to, where an org sees its usage.
+	URL string `yaml:"url"`
 }
 
 // driverPostgres is the name of the database driver of managed mode.
@@ -143,6 +154,9 @@ func (c *Config) validateShared() error {
 	var errs []error
 	if c.Storage.Global.Driver == driverPostgres && c.Storage.Postgres.DSNEnv == "" {
 		errs = append(errs, errors.New("storage.global.driver: postgres needs storage.postgres.dsnEnv, the name of the environment variable that holds the connection string"))
+	}
+	if c.Storage.Postgres.SharedUsage.App != "" && (c.Mode != modeManaged || c.Storage.Global.Driver != driverPostgres) {
+		errs = append(errs, errors.New("storage.postgres.sharedUsage needs mode: managed and storage.global.driver: postgres"))
 	}
 	if c.Storage.Counters.Driver == "redis" && c.Storage.Redis.Addr == "" {
 		errs = append(errs, errors.New("storage.counters.driver: redis needs storage.redis.addr"))

@@ -40,7 +40,7 @@ func ResolveSecrets(c *Config, lookup func(string) (string, bool)) error {
 
 // validateAuth checks the admin tokens and works out their hashes.
 func (c *Config) validateAuth() error {
-	if c.Mode == "managed" {
+	if c.Mode == modeManaged {
 		return nil // validateManaged checks its credentials
 	}
 	switch {

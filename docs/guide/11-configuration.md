@@ -154,6 +154,8 @@ storage:
     #             emailEnv: STORAGE_EMAIL, passwordEnv: STORAGE_PASSWORD, timeout: 10s }
   # Managed mode only (mode: managed). Each is read from the environment, never from this file.
   # postgres: { dsnEnv: DATABASE_URL, migrate: true, pollInterval: 30s }   # with global.driver: postgres
+  #   sharedUsage: { app: shadowmock, url: "https://…/usage" }   # under postgres: count against the platform's
+  #   shared allowances and refuse at its limits. Only for a database that has the platform's counting functions.
   # redis: { addr: "host:6380", passwordEnv: REDIS_PASSWORD, tls: true, prefix: "sm:" }   # with counters.driver: redis
   global:
     filenameTemplate: ""     # names new mapping files, for example "{{{lower method}}}-{{{id}}}.json"

@@ -46,12 +46,15 @@ type Traffic struct {
 
 // served is what one mock request produced, for the journal and stats.
 type served struct {
-	done  bool // the journal entry and stats are recorded once
-	entry *journal.Entry
-	start time.Time
-	stage string
-	ctx   context.Context //nolint:containedctx // the request's context, kept to log and trace when it finishes
-	span  trace.Span
+	done bool // the journal entry and stats are recorded once
+	// team is whom a global match counts for, and refused that a shared limit turned the call away.
+	team    string
+	refused bool
+	entry   *journal.Entry
+	start   time.Time
+	stage   string
+	ctx     context.Context //nolint:containedctx // the request's context, kept to log and trace when it finishes
+	span    trace.Span
 }
 
 // ServeMock handles one mock request end to end.
@@ -88,6 +91,11 @@ func (s *Service) ServeMock(w http.ResponseWriter, r *http.Request, tr Traffic) 
 	}
 	req.BrowserProxy = tr.BrowserProxy
 	sv.entry.Request = req
+	if s.Allowance != nil {
+		cw := &countingWriter{ResponseWriter: w}
+		w = cw
+		defer s.count(sv, cw)
+	}
 
 	stack, err := s.trafficStack(ctx, tr, req, sv)
 	if err != nil {
@@ -109,6 +117,9 @@ func (s *Service) ServeMock(w http.ResponseWriter, r *http.Request, tr Traffic) 
 			return
 		}
 		s.unmatched(w, req, stack, sv)
+		return
+	}
+	if !s.withinTeamLimit(ctx, w, sv, res) {
 		return
 	}
 	s.respond(ctx, w, r, req, stack, res, sv)

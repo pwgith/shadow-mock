@@ -525,6 +525,16 @@ Read from `stats_minute`, or live via `GET /__admin/stats/live`:
 
 Plan limits come from `orgs.plan` and `orgs.limits` (mirrored from platform entitlements, §12.5), cached per instance and enforced with Redis token buckets. The limits are requests per second, included sessions and the hard ceiling, hot journal size, retention, CI keys and the IP allowlist entitlement. Hard-limited mock traffic returns `429` with a JSON reason, so a failing test shows why.
 
+### 10.4 Suite-wide allowances (2027-01-01)
+
+With `storage.postgres.sharedUsage` set, the engine counts against the allowances the org's plan shares across the platform's apps, and refuses at their limits. It replaces the org's monthly request cap.
+
+* **Counted:** each mock request served (unmatched ones too) and the bytes of its body, and the number of active shadow mocks. Refused requests and admin calls are not counted.
+* **Team:** a request a global mapping serves counts for the team of the mapping's set (`engine.mappings.team_id`, written by the management app). Anything else counts for no team.
+* **How:** the engine adds up in memory and calls `access.count_usage` every 10 seconds and on shutdown. Nothing waits on the database before a response, except the first request of an org it has not seen.
+* **Refusals:** `429` with `org_allowance`, `app_limit` or `team_limit`, the limit, when it resets and `Retry-After`. A new shadow mock at the sessions allowance is refused with `org_allowance`.
+* **Outage:** the last answer holds for an hour, then requests are refused with `503 limits_unavailable`. A batch that cannot be sent is retried with the same id, and given up after an hour.
+
 ## 11. Cost model
 
 > Approximate published prices, October 2026. Re-check before budgeting. The purpose is to show **what drives cost**, not exact figures.
