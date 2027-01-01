@@ -30,6 +30,31 @@ func (s *Service) checkSessionRoom(t tenant.ID) error {
 	return nil
 }
 
+// checkSessionAllowance refuses a new shadow mock when the org's sessions allowance is used up (SP-B.5).
+func (s *Service) checkSessionAllowance(ctx context.Context, t tenant.ID) error {
+	if s.Allowance == nil {
+		return nil
+	}
+	reached, err := s.Allowance.CheckSessions(ctx, t, s.activeSessions(t))
+	if err != nil {
+		return apierr.New(http.StatusServiceUnavailable, apierr.LimitsUnavailable, "The plan's limits cannot be read at the moment; try again.")
+	}
+	if reached == nil {
+		return nil
+	}
+	return apierr.New(http.StatusTooManyRequests, apierr.OrgAllowance,
+		"The org's plan allows %d active shadow mocks and %d are active. Delete one that is no longer needed, or wait for one to expire.", reached.Cap, reached.Used)
+}
+
+// LiveSessions counts each org's active shadow mocks.
+func (s *Service) LiveSessions() map[tenant.ID]int {
+	out := map[tenant.ID]int{}
+	for _, x := range s.Sessions.All() {
+		out[x.Tenant]++
+	}
+	return out
+}
+
 func (s *Service) activeSessions(t tenant.ID) int {
 	active := 0
 	for _, x := range s.Sessions.All() {

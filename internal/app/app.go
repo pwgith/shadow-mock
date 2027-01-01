@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/pwgith/shadow-mock/internal/admin"
+	"github.com/pwgith/shadow-mock/internal/allowance"
 	"github.com/pwgith/shadow-mock/internal/audit"
 	"github.com/pwgith/shadow-mock/internal/auth"
 	"github.com/pwgith/shadow-mock/internal/browserproxy"
@@ -170,6 +171,8 @@ func (a *App) service(cfg config.Config, o Options) (*mock.Service, error) {
 		Recorder:     record.NewRecorder(),
 		Stats:        a.statsTracker(cfg),
 		Usage:        a.meter,
+		Allowance:    a.allowanceMeter(cfg, o),
+		UsagePage:    allowance.Page{App: cfg.Storage.Postgres.SharedUsage.App, URL: cfg.Storage.Postgres.SharedUsage.URL},
 		Metrics:      mx,
 		Telemetry:    tel,
 		Clock:        o.Clock,
@@ -187,6 +190,9 @@ func (a *App) service(cfg config.Config, o Options) (*mock.Service, error) {
 	}
 	if a.sessions != nil {
 		svc.SessionStore = a.sessions
+	}
+	if m := svc.Allowance; m != nil {
+		m.Live = svc.LiveSessions
 	}
 	return svc, nil
 }
@@ -253,6 +259,8 @@ func (a *App) routers(cfg config.Config, o Options) error {
 
 		RequireOrgSegment: cfg.Tenancy.RequireOrgSegment || managed,
 		Usage:             a.meter,
+		Allowance:         a.svc.Allowance,
+		UsagePage:         allowance.Page{App: cfg.Storage.Postgres.SharedUsage.App, URL: cfg.Storage.Postgres.SharedUsage.URL},
 		Clock:             o.Clock,
 		ExemptAdminTokens: managed,
 		OrgLimits:         server.NewOrgLimiters(),

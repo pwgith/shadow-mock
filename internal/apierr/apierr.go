@@ -50,6 +50,10 @@ const (
 	ScopeMetadata                Code = "scope_metadata"
 	MonthlyRequestCap            Code = "monthly_request_cap"
 	ObjectStoreUnavailable       Code = "object_store_unavailable"
+	OrgAllowance                 Code = "org_allowance"
+	AppLimit                     Code = "app_limit"
+	TeamLimit                    Code = "team_limit"
+	LimitsUnavailable            Code = "limits_unavailable"
 )
 
 // Error is an API error with an HTTP status.

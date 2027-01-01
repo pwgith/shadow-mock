@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/pwgith/shadow-mock/internal/admin"
+	"github.com/pwgith/shadow-mock/internal/allowance"
 	"github.com/pwgith/shadow-mock/internal/apierr"
 	"github.com/pwgith/shadow-mock/internal/auth"
 	"github.com/pwgith/shadow-mock/internal/browserproxy"
@@ -70,7 +71,11 @@ type Router struct {
 	BrowserProxy *browserproxy.Proxy
 	// Managed mode (FR-11): Usage counts what each org uses, Clock drives the per-org limiter, and
 	// ExemptAdminTokens lets a token from a trusted issuer past the admin allowlist.
-	Usage             *usage.Meter
+	Usage *usage.Meter
+	// Allowance refuses mock traffic at the suite's shared limits, and UsagePage is what a refusal names; nil
+	// applies none.
+	Allowance         *allowance.Meter
+	UsagePage         allowance.Page
 	Clock             clock.Clock
 	ExemptAdminTokens bool
 	// OrgLimits holds each org's rate limiter; nil means no per-org limit.
@@ -132,7 +137,7 @@ func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if isAdmin && !rt.adminGate(w, r) {
 		return
 	}
-	if !isAdmin && !rt.admitMock(w, org, ip) {
+	if !isAdmin && !rt.admitMock(w, r, org, ip) {
 		return
 	}
 	ctx := tenant.With(auth.WithClientIP(r.Context(), ip), org.ID) // the key-usage record needs the resolved address
@@ -489,14 +494,14 @@ type orgLimiter struct {
 
 // admitMock lets a mock request in, or answers it: the client's own rate, the org's rate, and the org's
 // monthly cap (FR-11.5, FR-11.6). A request let in is counted as served.
-func (rt *Router) admitMock(w http.ResponseWriter, org *tenant.Org, ip netip.Addr) bool {
+func (rt *Router) admitMock(w http.ResponseWriter, r *http.Request, org *tenant.Org, ip netip.Addr) bool {
 	if !rt.withinRate(w, ip) {
 		if rt.Usage != nil {
 			rt.Usage.RateLimited(org.ID)
 		}
 		return false
 	}
-	if !rt.withinOrgRate(w, org) || !rt.withinCap(w, org) {
+	if !rt.withinOrgRate(w, org) || !rt.withinCap(w, org) || !rt.withinAllowance(w, r, org) {
 		return false
 	}
 	if rt.Usage != nil {
@@ -535,10 +540,29 @@ func (rt *Router) withinOrgRate(w http.ResponseWriter, org *tenant.Org) bool {
 	return false
 }
 
+// withinAllowance refuses mock traffic once the org's or the app's shared limit on requests or data sent is
+// reached (SP-C.1). A team's limit is checked once the mapping is known.
+func (rt *Router) withinAllowance(w http.ResponseWriter, r *http.Request, org *tenant.Org) bool {
+	if rt.Allowance == nil {
+		return true
+	}
+	reached, err := rt.Allowance.Check(r.Context(), org.ID, "", allowance.Requests, allowance.TransferBytes)
+	switch {
+	case err != nil:
+		allowance.Unavailable(w)
+	case reached != nil:
+		rt.UsagePage.Refuse(w, *reached, org.Handle, rt.Clock.Now())
+	default:
+		return true
+	}
+	return false
+}
+
 // withinCap refuses mock traffic once the org has used its monthly cap and the plan's grace.
 func (rt *Router) withinCap(w http.ResponseWriter, org *tenant.Org) bool {
 	lim := org.Limits
-	if lim.MonthlyRequestCap <= 0 || rt.Usage == nil || rt.Clock == nil {
+	// The shared count has the suite's own cap on requests, which replaces the org's.
+	if rt.Allowance != nil || lim.MonthlyRequestCap <= 0 || rt.Usage == nil || rt.Clock == nil {
 		return true
 	}
 	if rt.Usage.Month(org.ID, rt.Clock.Now()) < lim.MonthlyRequestCap+lim.Grace {

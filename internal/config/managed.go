@@ -43,12 +43,15 @@ type Console struct {
 	Enabled bool `yaml:"enabled"`
 }
 
+// modeManaged is the mode of the hosted multi-tenant engine.
+const modeManaged = "managed"
+
 // maxTokenLifetime is the longest cap an operator may set on a token.
 const maxTokenLifetime = 10 * time.Minute
 
 // validateManaged applies the rules of managed mode (FR-11.1). It runs only in that mode.
 func (c *Config) validateManaged() error {
-	if c.Mode != "managed" {
+	if c.Mode != modeManaged {
 		if c.Managed.SingleInstance {
 			return errors.New("managed.singleInstance needs mode: managed")
 		}

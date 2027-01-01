@@ -39,7 +39,7 @@ info:
 
     Mock traffic never needs a JWT. Engine-generated responses on mock paths use the
     `MockTrafficError` body (for example `unknown_org`, `unknown_url_based_mock`,
-    `ip_not_allowed`, `rate_limited`, `monthly_request_cap`, `org_suspended`, `org_deleted`, `ambiguous_session`,
+    `ip_not_allowed`, `rate_limited`, `monthly_request_cap`, `org_allowance`, `app_limit`, `team_limit`, `limits_unavailable`, `org_suspended`, `org_deleted`, `ambiguous_session`,
     `egress_blocked`). Unmatched requests get a WireMock-style 404 diagnostic body.
 
     ## Errors
@@ -1808,6 +1808,10 @@ components:
         - body_too_large
         - rate_limited
         - monthly_request_cap
+        - org_allowance
+        - app_limit
+        - team_limit
+        - limits_unavailable
         - object_store_unavailable
         - session_limit_reached
         - mapping_limit_reached

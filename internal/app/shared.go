@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/pwgith/shadow-mock/internal/allowance"
 	"github.com/pwgith/shadow-mock/internal/audit"
 	"github.com/pwgith/shadow-mock/internal/auth"
 	"github.com/pwgith/shadow-mock/internal/blob"
@@ -189,6 +190,25 @@ func (a *App) usageMeter(o Options) *usage.Meter {
 	return m
 }
 
+// allowanceMeter counts against the suite's shared allowances when the configuration says to (SP-B): it sends what
+// it counted every few seconds and on shutdown. Nil counts nothing there, and no limit applies.
+func (a *App) allowanceMeter(cfg config.Config, o Options) *allowance.Meter {
+	app := cfg.Storage.Postgres.SharedUsage.App
+	if app == "" || a.sh.pg == nil {
+		return nil
+	}
+	count := a.sh.pg.Allowance(app, o.Clock)
+	m := &allowance.Meter{Counter: count, TeamSource: count, Clock: o.Clock, Logger: o.Logger}
+	flushOnClose := func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), usageFlushTimeout)
+		defer cancel()
+		m.Flush(ctx)
+		return nil
+	}
+	a.closers = append([]func() error{flushOnClose}, a.closers...)
+	return m
+}
+
 // usageFlushTimeout bounds one write of the usage counts.
 const usageFlushTimeout = 10 * time.Second
 
@@ -220,6 +240,10 @@ func (a *App) startShared(ctx context.Context) ([]tenant.ID, <-chan store.Change
 	}
 	if err := a.startUsage(ctx); err != nil {
 		return nil, nil, err
+	}
+	if m := a.svc.Allowance; m != nil {
+		m.Tick(ctx)
+		go clock.Every(ctx, allowance.Every, func() { m.Tick(ctx) })
 	}
 	out := make(chan store.ChangeEvent, 64)
 	go a.relay(ctx, out)
